@@ -1,0 +1,277 @@
+import { z } from 'zod';
+import { parseDocument } from 'yaml';
+
+export type MarketKind = 'plugins' | 'skills';
+export type Channel = 'official' | 'community';
+export type PackageFiles = Record<string, string>;
+
+const id = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9._-]{0,63}$/)
+  .refine((s) => !s.includes('..') && !s.endsWith('.'));
+const version = z
+  .string()
+  .regex(/^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/, '请使用 x.y.z 版本号');
+const title = z.string().trim().min(1).max(100);
+const tags = z.array(z.string().trim().min(1).max(30)).max(24);
+const reserved = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i;
+export const filePath = z
+  .string()
+  .min(1)
+  .max(180)
+  .refine(
+    (path) =>
+      path.split('/').length <= 8 &&
+      path
+        .split('/')
+        .every(
+          (part) =>
+            /^[\p{L}\p{N}_-][\p{L}\p{N}_. -]*$/u.test(part) &&
+            !/[. ]$/.test(part) &&
+            !reserved.test(part),
+        ),
+    '文件路径无效',
+  );
+
+export function compareVersions(a: string, b: string) {
+  const left = version.parse(a).split('.').map(Number);
+  const right = version.parse(b).split('.').map(Number);
+  return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
+}
+
+export const permissionNames = {
+  'shots:read': '读取本集分镜内容、时长和素材采用状态',
+  'shots:edit': '提议修改分镜提示词（应用前另行确认）',
+  'skills:read': '读取本次选择的技能指令和参考资料',
+} as const;
+export const commandSchema = z
+  .strictObject({
+    id,
+    title: title.max(30),
+    entry: filePath.refine((p) => p.endsWith('.js')),
+    permissions: z.array(z.enum(['shots:read', 'shots:edit', 'skills:read'])).max(3),
+  })
+  .refine(
+    (c) => !c.permissions.includes('shots:edit') || c.permissions.includes('shots:read'),
+    '修改分镜需声明读取权限',
+  );
+export type PluginCommand = z.infer<typeof commandSchema>;
+const brief = z.object({
+  id: title,
+  name: title,
+  platform: title,
+  platformName: title,
+  kind: z.enum(['text', 'image', 'video', 'audio']),
+  model: z.string(),
+  summary: z.string(),
+  extraModels: z.array(z.string()),
+  supportsModelList: z.boolean(),
+  supportsCustomModel: z.boolean(),
+});
+const metadata = {
+  id,
+  name: title,
+  version,
+  description: z.string().max(1024),
+  author: z.string().max(128),
+  tags,
+  minAppVersion: version.default('0.1.1'),
+  changelog: z.string().max(2000).default(''),
+};
+const manifestSchema = z.object({
+  ...metadata,
+  manifestVersion: z.literal(1),
+  category: title.default('provider'),
+  contributes: z.strictObject({
+    providerPresets: z.array(filePath).default([]),
+    commands: z.array(commandSchema).max(12).default([]),
+  }),
+});
+const presetSchema = z.looseObject({
+  id: title,
+  name: title,
+  platform: title,
+  platformName: title,
+  config: z.looseObject({
+    kind: brief.shape.kind,
+    protocol: title,
+    model: z.string().optional(),
+    baseUrl: z.string(),
+  }),
+  summary: z.string().optional(),
+  modelOptions: z.array(z.looseObject({ id: z.string(), name: z.string() })).optional(),
+  keyUrl: z.string().regex(/^https?:\/\//),
+  helpUrl: z.string().regex(/^https?:\/\//),
+  localModel: z.boolean().optional(),
+  checkModel: z.boolean(),
+  checkPath: z.string(),
+  modelList: z.looseObject({ path: z.string(), prefixes: z.array(z.string()) }).optional(),
+});
+const declarations = z.object({
+  ...metadata,
+  id: filePath.refine((p) => !p.includes('/')),
+  category: title,
+  channel: z.enum(['official', 'community']),
+  presets: z.array(brief),
+  commands: z.array(commandSchema).max(12),
+  files: z
+    .record(filePath, z.string().regex(/^[a-f0-9]{64}$/))
+    .refine((f) => Object.keys(f).length > 0 && Object.keys(f).length <= 64),
+});
+export type MarketEntry = z.infer<typeof declarations>;
+export const catalogSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    kind: z.enum(['plugins', 'skills']),
+    entries: z.array(declarations).max(2000),
+  })
+  .refine((c) => new Set(c.entries.map((e) => e.id)).size === c.entries.length, '市场中有重复标识');
+
+export function normalizeFile(text: string) {
+  return text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+}
+
+export async function fingerprint(text: string) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalizeFile(text)));
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function validateFiles(files: PackageFiles) {
+  const keys = Object.keys(files);
+  if (
+    keys.length > 64 ||
+    !keys.length ||
+    new Set(keys.map((k) => k.toLowerCase())).size !== keys.length
+  )
+    throw new Error('包内文件数量无效或存在重名文件（最多 64 个）');
+  let size = 0;
+  for (const [path, content] of Object.entries(files)) {
+    filePath.parse(path);
+    size += new TextEncoder().encode(content).length;
+    if (typeof content !== 'string' || content.includes('\0') || size > 2 * 1024 * 1024)
+      throw new Error('仅支持总计 2 MB 以内的 UTF-8 文本包');
+  }
+}
+
+export const skillName = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(
+    /^[\p{Ll}\p{Lo}\p{Nd}]+(-[\p{Ll}\p{Lo}\p{Nd}]+)*$/u,
+    '技能标识需使用小写字母、数字或单个连字符',
+  );
+const headerSchema = z.object({
+  name: skillName,
+  description: z.string().trim().min(1).max(1024),
+  compatibility: z.string().max(500).optional(),
+  metadata: z.record(z.string(), z.unknown()).default({}),
+  'allowed-tools': z.unknown().optional(),
+});
+export function parseSkill(files: PackageFiles) {
+  validateFiles(files);
+  const raw = normalizeFile(files['SKILL.md'] ?? '');
+  const match = /^---[ \t]*\n([\s\S]{1,16384}?)\n---[ \t]*\n([\s\S]*)$/.exec(raw);
+  if (!match || !match[2].trim()) throw new Error('SKILL.md 需要 YAML 文件头和技能正文');
+  const doc = parseDocument(match[1], { schema: 'core', uniqueKeys: true });
+  if (doc.errors.length || doc.warnings.length)
+    throw new Error('SKILL.md 的 YAML 文件头有误，请检查缩进和字段');
+  const parsed = headerSchema.safeParse(doc.toJS({ maxAliasCount: 0 }));
+  if (!parsed.success)
+    throw new Error('请检查技能标识 name 和简介 description，' + parsed.error.issues[0].message);
+  const { name, description, metadata: m, compatibility } = parsed.data;
+  const prop = (key: string, fallback = '') =>
+    typeof m[key] === 'string' ? (m[key] as string) : fallback;
+  const refs = Object.keys(files)
+    .filter((p) => /^(references|assets)\/.+\.(md|txt|json|csv|ya?ml)$/i.test(p))
+    .sort();
+  const warnings: string[] = [];
+  if (Object.keys(files).some((p) => p.startsWith('scripts/')) || parsed.data['allowed-tools'])
+    warnings.push('脚本和外部工具不会执行，依赖这些能力的步骤可能无法完成。');
+  if (compatibility) warnings.push('环境要求：' + compatibility);
+  const revision = version.safeParse(prop('version', '1.0.0'));
+  if (!revision.success) warnings.push('外部技能的版本并非三段式，本地按 1.0.0 管理。');
+  return {
+    id: name,
+    name: title.parse(prop('display-name', name)),
+    description,
+    author: prop('author'),
+    version: revision.success ? revision.data : '1.0.0',
+    minAppVersion: version.parse(prop('min-app-version', '0.1.1')),
+    changelog: prop('changelog'),
+    tags: tags.parse(
+      prop('tags')
+        .split(/[,，]/)
+        .map((t) => t.trim())
+        .filter(Boolean),
+    ),
+    body: match[2].trim(),
+    warnings,
+    refs,
+  };
+}
+
+export function parsePlugin(files: PackageFiles) {
+  validateFiles(files);
+  const manifest = manifestSchema.parse(JSON.parse(files['manifest.json']));
+  const { commands, providerPresets } = manifest.contributes;
+  if (!commands.length && !providerPresets.length) throw new Error('插件缺少功能命令或服务预设');
+  if (new Set(commands.map((c) => c.id)).size !== commands.length)
+    throw new Error('功能命令 ID 重复');
+  for (const command of commands) {
+    if (
+      !files[command.entry]?.trim() ||
+      new TextEncoder().encode(files[command.entry]).length > 128 * 1024
+    )
+      throw new Error('命令入口缺失或超出 128 KB 限制');
+  }
+  const presets = providerPresets.flatMap((path) => {
+    const raw = JSON.parse(files[path]);
+    return z
+      .array(presetSchema)
+      .min(1)
+      .parse(Array.isArray(raw) ? raw : [raw]);
+  });
+  if (new Set(presets.map((p) => p.id)).size !== presets.length)
+    throw new Error('服务预设 ID 重复');
+  const briefs = presets.map((p) => {
+    const { kind, protocol, model } = p.config;
+    if (!model && !p.localModel) throw new Error('缺少模型 ID');
+    const chat = kind === 'text' && protocol === 'chat';
+    return {
+      id: p.id,
+      name: p.name,
+      platform: p.platform,
+      platformName: p.platformName,
+      kind,
+      model: model ?? '',
+      summary: p.summary ?? '',
+      extraModels: (p.modelOptions ?? []).map((m) => m.name || m.id),
+      supportsModelList: !!p.modelList?.path || (chat && !!p.checkModel && !!p.checkPath),
+      supportsCustomModel:
+        chat || (protocol === 'http' && ['image', 'video', 'audio'].includes(kind)),
+    };
+  });
+  return { manifest, presets, briefs };
+}
+
+export async function describePackage(
+  kind: MarketKind,
+  channel: Channel,
+  files: PackageFiles,
+): Promise<MarketEntry> {
+  validateFiles(files);
+  const hashes: Record<string, string> = {};
+  for (const key of Object.keys(files).sort()) hashes[key] = await fingerprint(files[key]);
+  const info =
+    kind === 'skills'
+      ? { ...parseSkill(files), category: 'skill', presets: [], commands: [] }
+      : (() => {
+          const { manifest, briefs } = parsePlugin(files);
+          return { ...manifest, presets: briefs, commands: manifest.contributes.commands };
+        })();
+  const cleanTags = info.tags.filter((tag) => !['官方', '社区'].includes(tag.trim()));
+  if ('warnings' in info && info.warnings.some((w) => w.startsWith('外部技能的版本')))
+    throw new Error('市场版本必须是 x.y.z');
+  return declarations.parse({ ...info, tags: cleanTags, channel, files: hashes });
+}

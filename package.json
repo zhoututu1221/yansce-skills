@@ -1,0 +1,13 @@
+{
+  "name": "yansce-skills",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/market.mjs build",
+    "test": "node tools/market.mjs check"
+  },
+  "dependencies": {
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "kind": "skills",
+  "entries": [
+    {
+      "id": "dialogue-polish",
+      "name": "对白精修",
+      "version": "1.0.0",
+      "description": "用人物动作、停顿与潜台词精简对白，适合剧本续写或改写。",
+      "author": "言戏",
+      "tags": [
+        "剧本",
+        "对白"
+      ],
+      "minAppVersion": "0.1.1",
+      "changelog": "",
+      "category": "skill",
+      "channel": "official",
+      "presets": [],
+      "commands": [],
+      "files": {
+        "SKILL.md": "37f362c1d138077cf5bb4017f43cfef1a0ccf5b34f210f397c7427bcf6b65aa3"
+      }
+    },
+    {
+      "id": "storyboard-director",
+      "name": "分镜导演",
+      "version": "1.0.0",
+      "description": "把剧本拆成连贯可拍的镜头，检查视线、运动方向和切点。适合剧本拆镜。",
+      "author": "言戏",
+      "tags": [
+        "分镜",
+        "运镜"
+      ],
+      "minAppVersion": "0.1.1",
+      "changelog": "",
+      "category": "skill",
+      "channel": "official",
+      "presets": [],
+      "commands": [],
+      "files": {
+        "SKILL.md": "f4ef27f221fdd6d75f6f37a7602a9db5d3de953da33acf876b512b391ab80aaa",
+        "references/continuity.md": "ac6e02793492941fff3fb4c5af6155e2af49cd43ce3d9722855baff299fce573"
+      }
+    }
+  ]
+}

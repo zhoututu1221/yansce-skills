@@ -1,0 +1,33 @@
+name: 校验市场
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check community submission paths
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git diff --no-renames --name-only -z "$BASE...$HEAD_SHA" | node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            for (const p of readFileSync(0, "utf8").split("\0").filter(Boolean)) {
+              if (p !== "catalog.json" && !/^community\/[^/]+\//.test(p)) {
+                throw new Error("Only community package paths and catalog.json can be changed in submissions.");
+              }
+            }'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: node tools/market.mjs check
