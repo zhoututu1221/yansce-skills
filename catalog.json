@@ -3,44 +3,184 @@
   "kind": "skills",
   "entries": [
     {
-      "id": "dialogue-polish",
-      "name": "对白精修",
+      "id": "beat-to-shots",
+      "name": "剧情拆镜",
       "version": "1.0.0",
-      "description": "用人物动作、停顿与潜台词精简对白，适合剧本续写或改写。",
-      "author": "言戏",
-      "tags": [
-        "剧本",
-        "对白"
-      ],
-      "minAppVersion": "0.1.1",
-      "changelog": "",
-      "category": "skill",
-      "channel": "official",
-      "presets": [],
-      "commands": [],
-      "files": {
-        "SKILL.md": "37f362c1d138077cf5bb4017f43cfef1a0ccf5b34f210f397c7427bcf6b65aa3"
-      }
-    },
-    {
-      "id": "storyboard-director",
-      "name": "分镜导演",
-      "version": "1.0.0",
-      "description": "把剧本拆成连贯可拍的镜头，检查视线、运动方向和切点。适合剧本拆镜。",
+      "description": "把一场戏拆成能剪接的镜头，或把过满的单镜等时细拆。适合对白打断、信息揭露、多人动作交接，也能判断何时应该留在同一镜。",
       "author": "言戏",
       "tags": [
         "分镜",
-        "运镜"
+        "拆镜",
+        "节拍",
+        "对白",
+        "短剧",
+        "细拆"
       ],
       "minAppVersion": "0.1.1",
-      "changelog": "",
+      "changelog": "按信息变化选切点，区分自由分配时长和等时细拆。",
       "category": "skill",
       "channel": "official",
       "presets": [],
       "commands": [],
+      "yansce": {
+        "stages": [
+          "breakdown",
+          "storyboard"
+        ],
+        "tasks": [
+          "breakdown",
+          "storyboard.split"
+        ],
+        "type": "ability"
+      },
       "files": {
-        "SKILL.md": "f4ef27f221fdd6d75f6f37a7602a9db5d3de953da33acf876b512b391ab80aaa",
-        "references/continuity.md": "ac6e02793492941fff3fb4c5af6155e2af49cd43ce3d9722855baff299fce573"
+        "SKILL.md": "b0188cbce2c617f5d907c98cf9851a5d5449e90dc4f5064e52fe80be6d1be88d",
+        "examples/practice.md": "fe8ce3d2f5837341abd2e0f1a1538c20d707cb8f8148c9f86a9841f907facef1",
+        "references/cuts.md": "427829fb6906813337ba9074d0f53365ae46f60b5932d4bfc24f5dbcb9b123df"
+      }
+    },
+    {
+      "id": "cut-continuity",
+      "name": "连戏诊断",
+      "version": "1.0.0",
+      "description": "对照前镜落点与后镜起点，定位换手、越轴、重复动作和声音错位。连续性检查给出证据和最小改法，润色分镜只修复选中的镜头。",
+      "author": "言戏",
+      "tags": [
+        "连戏",
+        "穿帮",
+        "连续性检查",
+        "视线",
+        "轴线",
+        "动作匹配",
+        "分镜"
+      ],
+      "minAppVersion": "0.1.1",
+      "changelog": "区分确定冲突、信息不足和有意跳切，支持只改目标镜。",
+      "category": "skill",
+      "channel": "official",
+      "presets": [],
+      "commands": [],
+      "yansce": {
+        "stages": [
+          "storyboard"
+        ],
+        "tasks": [
+          "storyboard.review",
+          "storyboard.polish"
+        ],
+        "type": "review"
+      },
+      "files": {
+        "SKILL.md": "e728e093d09c4dd3052f4e6688b9fd6f7126a44d06b6069a49ba10f5f0e26b1e",
+        "examples/practice.md": "f5a604acec399792237235c7b01152f4bf71859cc33c3ac7f9897c31d037dd52",
+        "references/evidence.md": "fea22bdba014c98232173a06585fa5a919d83d275311b45c64bdcbd0d012bb7f"
+      }
+    },
+    {
+      "id": "first-frame",
+      "name": "首帧构图",
+      "version": "1.0.0",
+      "description": "生成能接着拍成视频的单张起始画面。为走位、揭示和手部交接预留空间，稳定角色、道具与参考图的对应关系。适合先出分镜图再做图生视频。",
+      "author": "言戏",
+      "tags": [
+        "首帧",
+        "构图",
+        "分镜图",
+        "参考图",
+        "图生视频",
+        "走位"
+      ],
+      "minAppVersion": "0.1.1",
+      "changelog": "按起始状态、接触关系和下一步运动安排单张画面。",
+      "category": "skill",
+      "channel": "official",
+      "presets": [],
+      "commands": [],
+      "yansce": {
+        "stages": [
+          "image"
+        ],
+        "tasks": [
+          "image"
+        ],
+        "type": "ability"
+      },
+      "files": {
+        "SKILL.md": "42d01301b66968bd625f8cd6d1c8483c9b4658215807d90f3fc423ffb0db09e2",
+        "examples/practice.md": "b663fb0265f3de3c33875ff4606a85a78a8fd53ed39b45e003c3d7dec1a14f56"
+      }
+    },
+    {
+      "id": "motion-handoff",
+      "name": "动作接力",
+      "version": "1.0.0",
+      "description": "让视频从已有姿态继续，改善重复起步、手物穿插、主体漂移和结尾突然复位。适合图生视频、首尾帧过渡、交接道具和连续跟拍。",
+      "author": "言戏",
+      "tags": [
+        "视频",
+        "动作",
+        "首尾帧",
+        "图生视频",
+        "运动",
+        "跟拍",
+        "运镜"
+      ],
+      "minAppVersion": "0.1.1",
+      "changelog": "从首帧接动作，按受力、接触和结束速度建立可衔接的运动。",
+      "category": "skill",
+      "channel": "official",
+      "presets": [],
+      "commands": [],
+      "yansce": {
+        "stages": [
+          "video"
+        ],
+        "tasks": [
+          "video"
+        ],
+        "type": "ability"
+      },
+      "files": {
+        "SKILL.md": "74a1d20af5abf6ca24632ad4d95a80513ebc3bfdaa467565363cc5e64a89e6eb",
+        "examples/practice.md": "c0a1146edee7bf1d75bb9f9e2c45b21819b7adc2fddff88d73b6d308123ea7df"
+      }
+    },
+    {
+      "id": "shot-direction",
+      "name": "镜头调度",
+      "version": "1.0.0",
+      "description": "给已有分镜选机位、设计有起止的运镜，或把同一镜分别写成静帧和视频提示词。适合揭示细节、人物调度、跟拍、产品展示及有首尾帧约束的镜头。",
+      "author": "言戏",
+      "tags": [
+        "分镜",
+        "景别",
+        "运镜",
+        "提示词",
+        "图生视频",
+        "文生视频",
+        "调度"
+      ],
+      "minAppVersion": "0.1.1",
+      "changelog": "从观看目标反推机位和动作路径，按三种分镜任务分别交付。",
+      "category": "skill",
+      "channel": "official",
+      "presets": [],
+      "commands": [],
+      "yansce": {
+        "stages": [
+          "storyboard"
+        ],
+        "tasks": [
+          "storyboard.camera",
+          "storyboard.image",
+          "storyboard.video"
+        ],
+        "type": "ability"
+      },
+      "files": {
+        "SKILL.md": "53c9a55c39a2656cd8e11fba2a790f42fa9a00729c07c033b9b47cc9a1d8be22",
+        "examples/practice.md": "af64737c15223f68de2e638df4ac69fa8ea91a9a86a9587ee338737334dbb532",
+        "references/camera.md": "5b7be2b60f07b4c9e21edd28877ce92517a7cc4bd2b16e43028379a65fda8254"
       }
     }
   ]

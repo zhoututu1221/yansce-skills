@@ -7,6 +7,10 @@ metadata:
   version: 1.0.0
   min-app-version: 0.1.1
   tags: 分镜,场景
+  yansce:
+    stages: [breakdown, storyboard]
+    tasks: [breakdown, storyboard.review]
+    type: review
 ---
 
 先确定人物相对位置，检查前后镜头的视线和动作衔接。场景切换时补充足以辨认地点的视觉细节。

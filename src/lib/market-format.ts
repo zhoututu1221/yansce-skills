@@ -107,6 +107,49 @@ const presetSchema = z.looseObject({
   checkPath: z.string(),
   modelList: z.looseObject({ path: z.string(), prefixes: z.array(z.string()) }).optional(),
 });
+// This file also runs standalone in the GitHub market validator.
+export const stages = {
+  writing: '剧本创作',
+  resources: '提取设定',
+  breakdown: '拆分镜头',
+  storyboard: '分镜优化',
+  image: '图片生成',
+  video: '视频生成',
+} as const;
+export type SkillStage = keyof typeof stages;
+export const stageKeys = Object.keys(stages) as SkillStage[];
+export const skillTasks = {
+  write: ['writing', '创作剧本'],
+  continue: ['writing', '续写剧情'],
+  rewrite: ['writing', '改写润色'],
+  resources: ['resources', '提取设定'],
+  breakdown: ['breakdown', '拆分镜头'],
+  'storyboard.polish': ['storyboard', '润色分镜'],
+  'storyboard.single': ['storyboard', '单镜优化'],
+  'storyboard.camera': ['storyboard', '设计运镜'],
+  'storyboard.split': ['storyboard', '细拆镜头'],
+  'storyboard.review': ['storyboard', '连续性检查'],
+  'storyboard.image': ['storyboard', '图片提示词'],
+  'storyboard.video': ['storyboard', '视频提示词'],
+  image: ['image', '图片生成'],
+  video: ['video', '视频生成'],
+} as const satisfies Record<string, readonly [SkillStage, string]>;
+export type SkillTask = keyof typeof skillTasks;
+export const taskKeys = Object.keys(skillTasks) as SkillTask[];
+const unique = (values: string[]) => new Set(values).size === values.length;
+const usageSchema = z
+  .strictObject({
+    stages: z.array(z.enum(stageKeys)).min(1).refine(unique, '适用场景重复'),
+    tasks: z.array(z.enum(taskKeys)).min(1).refine(unique, '适用任务重复').optional(),
+    type: z.enum(['ability', 'style', 'review', 'adapter']).optional(),
+  })
+  .refine(({ stages, tasks }) => {
+    if (!tasks) return true;
+    const covered = new Set(tasks.map((task) => skillTasks[task][0]));
+    return stages.length === covered.size && stages.every((stage) => covered.has(stage));
+  }, 'tasks 必须且只能覆盖 stages 中声明的场景');
+export type SkillUsageSpec = z.infer<typeof usageSchema>;
+
 const declarations = z.object({
   ...metadata,
   id: filePath.refine((p) => !p.includes('/')),
@@ -114,6 +157,7 @@ const declarations = z.object({
   channel: z.enum(['official', 'community']),
   presets: z.array(brief),
   commands: z.array(commandSchema).max(12),
+  yansce: usageSchema.optional(),
   files: z
     .record(filePath, z.string().regex(/^[a-f0-9]{64}$/))
     .refine((f) => Object.keys(f).length > 0 && Object.keys(f).length <= 64),
@@ -180,6 +224,9 @@ export function parseSkill(files: PackageFiles) {
   if (!parsed.success)
     throw new Error('请检查技能标识 name 和简介 description，' + parsed.error.issues[0].message);
   const { name, description, metadata: m, compatibility } = parsed.data;
+  const usage = usageSchema.optional().safeParse(m.yansce);
+  if (!usage.success)
+    throw new Error('技能 metadata.yansce 适用场景声明无效：' + usage.error.issues[0].message);
   const prop = (key: string, fallback = '') =>
     typeof m[key] === 'string' ? (m[key] as string) : fallback;
   const refs = Object.keys(files)
@@ -199,6 +246,7 @@ export function parseSkill(files: PackageFiles) {
     version: revision.success ? revision.data : '1.0.0',
     minAppVersion: version.parse(prop('min-app-version', '0.1.1')),
     changelog: prop('changelog'),
+    ...(usage.data && { yansce: usage.data }),
     tags: tags.parse(
       prop('tags')
         .split(/[,，]/)
