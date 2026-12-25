@@ -1,6 +1,22 @@
 import { z } from 'zod';
 import { parseDocument } from 'yaml';
 
+// Preserve metadata for disabled entries without interpreting a newer format.
+export const clientCatalogSchema = (current: string) =>
+  z.preprocess((raw) => {
+    if (!raw || typeof raw !== 'object' || !('entries' in raw) || !Array.isArray(raw.entries))
+      return raw;
+    return {
+      ...raw,
+      entries: raw.entries.map((entry) => {
+        const min = version.safeParse(entry?.minAppVersion);
+        return min.success && compareVersions(current, min.data) < 0
+          ? { ...entry, presets: [], yansce: undefined }
+          : entry;
+      }),
+    };
+  }, catalogSchema);
+
 export type MarketKind = 'plugins' | 'skills';
 export type Channel = 'official' | 'community';
 export type PackageFiles = Record<string, string>;
@@ -39,23 +55,6 @@ export function compareVersions(a: string, b: string) {
   return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
 }
 
-export const permissionNames = {
-  'shots:read': '读取本集分镜内容、时长和素材采用状态',
-  'shots:edit': '提议修改分镜提示词（应用前另行确认）',
-  'skills:read': '读取本次选择的技能指令和参考资料',
-} as const;
-export const commandSchema = z
-  .strictObject({
-    id,
-    title: title.max(30),
-    entry: filePath.refine((p) => p.endsWith('.js')),
-    permissions: z.array(z.enum(['shots:read', 'shots:edit', 'skills:read'])).max(3),
-  })
-  .refine(
-    (c) => !c.permissions.includes('shots:edit') || c.permissions.includes('shots:read'),
-    '修改分镜需声明读取权限',
-  );
-export type PluginCommand = z.infer<typeof commandSchema>;
 const brief = z.object({
   id: title,
   name: title,
@@ -68,6 +67,7 @@ const brief = z.object({
   supportsModelList: z.boolean(),
   supportsCustomModel: z.boolean(),
 });
+
 const metadata = {
   id,
   name: title,
@@ -78,15 +78,32 @@ const metadata = {
   minAppVersion: version.default('0.1.1'),
   changelog: z.string().max(2000).default(''),
 };
+
+const jsPath = filePath.refine((p) => /\.(js|mjs)$/.test(p), '入口文件必须是 .js 或 .mjs');
+const cssPath = filePath.refine((p) => p.endsWith('.css'), '样式文件必须是 .css');
+
 const manifestSchema = z.object({
   ...metadata,
-  manifestVersion: z.literal(1),
+  manifestVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   category: title.default('provider'),
-  contributes: z.strictObject({
-    providerPresets: z.array(filePath).default([]),
-    commands: z.array(commandSchema).max(12).default([]),
-  }),
+  main: jsPath.optional(),
+  styles: z
+    .array(cssPath)
+    .max(16)
+    .refine((list) => new Set(list).size === list.length, '样式文件重复')
+    .default([]),
+  assets: z
+    .array(filePath)
+    .max(64)
+    .refine((list) => new Set(list).size === list.length, '资源文件重复')
+    .default([]),
+  contributes: z
+    .strictObject({
+      providerPresets: z.array(filePath).default([]),
+    })
+    .default({ providerPresets: [] }),
 });
+
 const presetSchema = z.looseObject({
   id: title,
   name: title,
@@ -107,6 +124,7 @@ const presetSchema = z.looseObject({
   checkPath: z.string(),
   modelList: z.looseObject({ path: z.string(), prefixes: z.array(z.string()) }).optional(),
 });
+
 // This file also runs standalone in the GitHub market validator.
 export const stages = {
   writing: '剧本创作',
@@ -156,13 +174,16 @@ const declarations = z.object({
   category: title,
   channel: z.enum(['official', 'community']),
   presets: z.array(brief),
-  commands: z.array(commandSchema).max(12),
+  hasMain: z.boolean().default(false),
+  main: jsPath.optional(),
+  styles: z.array(cssPath).default([]),
   yansce: usageSchema.optional(),
   files: z
     .record(filePath, z.string().regex(/^[a-f0-9]{64}$/))
     .refine((f) => Object.keys(f).length > 0 && Object.keys(f).length <= 64),
 });
 export type MarketEntry = z.infer<typeof declarations>;
+
 export const catalogSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -192,8 +213,8 @@ export function validateFiles(files: PackageFiles) {
   for (const [path, content] of Object.entries(files)) {
     filePath.parse(path);
     size += new TextEncoder().encode(content).length;
-    if (typeof content !== 'string' || content.includes('\0') || size > 2 * 1024 * 1024)
-      throw new Error('仅支持总计 2 MB 以内的 UTF-8 文本包');
+    if (typeof content !== 'string' || content.includes('\0') || size > 4 * 1024 * 1024)
+      throw new Error('仅支持总计 4 MB 以内的 UTF-8 文本包');
   }
 }
 
@@ -212,6 +233,7 @@ const headerSchema = z.object({
   metadata: z.record(z.string(), z.unknown()).default({}),
   'allowed-tools': z.unknown().optional(),
 });
+
 export function parseSkill(files: PackageFiles) {
   validateFiles(files);
   const raw = normalizeFile(files['SKILL.md'] ?? '');
@@ -262,16 +284,25 @@ export function parseSkill(files: PackageFiles) {
 export function parsePlugin(files: PackageFiles) {
   validateFiles(files);
   const manifest = manifestSchema.parse(JSON.parse(files['manifest.json']));
-  const { commands, providerPresets } = manifest.contributes;
-  if (!commands.length && !providerPresets.length) throw new Error('插件缺少功能命令或服务预设');
-  if (new Set(commands.map((c) => c.id)).size !== commands.length)
-    throw new Error('功能命令 ID 重复');
-  for (const command of commands) {
-    if (
-      !files[command.entry]?.trim() ||
-      new TextEncoder().encode(files[command.entry]).length > 128 * 1024
-    )
-      throw new Error('命令入口缺失或超出 128 KB 限制');
+  const { providerPresets } = manifest.contributes;
+  const hasMain = Boolean(manifest.main);
+  if (!hasMain && !providerPresets.length) {
+    throw new Error('插件必须声明 main 入口脚本或服务预设 providerPresets');
+  }
+  if (!hasMain && (manifest.styles.length || manifest.assets.length)) {
+    throw new Error('声明 styles 或 assets 时必须同时提供 main 入口');
+  }
+  if (manifest.main) {
+    const code = files[manifest.main];
+    if (!code?.trim() || new TextEncoder().encode(code).length > 2 * 1024 * 1024) {
+      throw new Error('插件入口脚本缺失或超出 2 MB 限制：' + manifest.main);
+    }
+  }
+  for (const style of manifest.styles) {
+    if (!Object.hasOwn(files, style)) throw new Error('缺少声明的样式文件：' + style);
+  }
+  for (const asset of manifest.assets) {
+    if (!Object.hasOwn(files, asset)) throw new Error('缺少声明的资源文件：' + asset);
   }
   const presets = providerPresets.flatMap((path) => {
     const raw = JSON.parse(files[path]);
@@ -313,10 +344,16 @@ export async function describePackage(
   for (const key of Object.keys(files).sort()) hashes[key] = await fingerprint(files[key]);
   const info =
     kind === 'skills'
-      ? { ...parseSkill(files), category: 'skill', presets: [], commands: [] }
+      ? { ...parseSkill(files), category: 'skill', presets: [], hasMain: false, styles: [] }
       : (() => {
           const { manifest, briefs } = parsePlugin(files);
-          return { ...manifest, presets: briefs, commands: manifest.contributes.commands };
+          return {
+            ...manifest,
+            presets: briefs,
+            hasMain: Boolean(manifest.main),
+            main: manifest.main,
+            styles: manifest.styles,
+          };
         })();
   const cleanTags = info.tags.filter((tag) => !['官方', '社区'].includes(tag.trim()));
   if ('warnings' in info && info.warnings.some((w) => w.startsWith('外部技能的版本')))

@@ -1,8 +1,8 @@
 // Both release repositories use this same validator. Never run code from a submission.
 import { readFile, readdir, mkdir, writeFile, cp, access } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Script } from 'node:vm';
 import {
   describePackage,
   normalizeFile,
@@ -17,13 +17,26 @@ const standalone = await readFile(join(root, 'market-kind'), 'utf8').then(
   (v) => v.trim(),
   () => null,
 );
+
+function checkEsmSyntax(code, file) {
+  const result = spawnSync(process.execPath, ['--input-type=module', '--check'], {
+    input: code,
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  if (result.status !== 0) {
+    throw new Error(file + ' 语法错误: ' + (result.error?.message || result.stderr));
+  }
+}
+
 async function collect(dir, prefix = '', result = {}) {
   for (const file of await readdir(dir, { withFileTypes: true })) {
     const path = prefix + file.name;
     filePath.parse(path);
     if (file.isDirectory()) await collect(join(dir, file.name), path + '/', result);
     else if (file.isFile()) {
-      if (!/\.(js|md|json|txt|csv|ya?ml)$/i.test(path)) throw new Error('Unsupported file ' + path);
+      if (!/\.(m?js|svg|css|d\.ts|md|json|txt|csv|ya?ml)$/i.test(path))
+        throw new Error('Unsupported file ' + path);
       result[path] = normalizeFile(
         new TextDecoder('utf-8', { fatal: true }).decode(await readFile(join(dir, file.name))),
       );
@@ -31,6 +44,7 @@ async function collect(dir, prefix = '', result = {}) {
   }
   return result;
 }
+
 async function build(kind, dir) {
   const entries = [];
   const providers = new Set();
@@ -48,8 +62,7 @@ async function build(kind, dir) {
           if (providers.has(preset.id)) throw new Error('Conflicting provider preset ' + preset.id);
           providers.add(preset.id);
         }
-        for (const command of entry.commands)
-          new Script(files[command.entry], { filename: command.entry });
+        if (entry.main) checkEsmSyntax(files[entry.main], entry.main);
         entries.push(entry);
       } catch (error) {
         console.error('Invalid package: ' + kind + '/' + channel + '/' + folder.name);
@@ -71,7 +84,6 @@ for (const kind of standalone ? [standalone] : ['plugins', 'skills']) {
   await build(kind, dir);
   if (mode !== 'pack' || standalone) continue;
   const dist = join(root, 'releases', 'markets', 'yansce-' + kind);
-  // Refuse to overwrite a developer's checkout or leave stale packages in a release.
   if (
     await access(join(dist, '.git')).then(
       () => true,

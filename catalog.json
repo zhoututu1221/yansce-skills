@@ -21,7 +21,8 @@
       "category": "skill",
       "channel": "official",
       "presets": [],
-      "commands": [],
+      "hasMain": false,
+      "styles": [],
       "yansce": {
         "stages": [
           "breakdown",
@@ -59,7 +60,8 @@
       "category": "skill",
       "channel": "official",
       "presets": [],
-      "commands": [],
+      "hasMain": false,
+      "styles": [],
       "yansce": {
         "stages": [
           "storyboard"
@@ -95,7 +97,8 @@
       "category": "skill",
       "channel": "official",
       "presets": [],
-      "commands": [],
+      "hasMain": false,
+      "styles": [],
       "yansce": {
         "stages": [
           "image"
@@ -130,7 +133,8 @@
       "category": "skill",
       "channel": "official",
       "presets": [],
-      "commands": [],
+      "hasMain": false,
+      "styles": [],
       "yansce": {
         "stages": [
           "video"
@@ -165,7 +169,8 @@
       "category": "skill",
       "channel": "official",
       "presets": [],
-      "commands": [],
+      "hasMain": false,
+      "styles": [],
       "yansce": {
         "stages": [
           "storyboard"
